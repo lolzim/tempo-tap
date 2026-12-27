@@ -1,10 +1,12 @@
 /******
 * tempo-tap by Lol Zimmerli
-* V 0.3.3
+* V 0.4
 *
 * This Source Code Form is subject to the terms of the Mozilla Public
 * License, v. 2.0. If a copy of the MPL was not distributed with this
 * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+*
+* Lancement : cargo run -- 3 pour du 3/4.
 */
 
 use crossterm::{
@@ -101,7 +103,7 @@ impl TapTempo {
     }
 }
 
-fn render(tap: &TapTempo, lang: &'static str, stdout: &mut impl Write) -> std::io::Result<()> {
+fn render(tap: &TapTempo, lang: &'static str, beats_per_bar: u32, stdout: &mut impl Write) -> std::io::Result<()> {
     // Go to line an clear it
     execute!(
         stdout,
@@ -169,16 +171,18 @@ fn render(tap: &TapTempo, lang: &'static str, stdout: &mut impl Write) -> std::i
         let note_4 = i18n::t(lang, "note_noire");
         let note_8 = i18n::t(lang, "note_croche");
         let note_16 = i18n::t(lang, "note_double");
+        let bar_ms = quarter_ms * beats_per_bar as f64;
 
         execute!(
             stdout,
             SetForegroundColor(Color::DarkGrey),
             Print(format!(
-                "  {} = {:.1} ms, {} = {:.1} ms, {} = {:.1} ms",
-                note_4, quarter_ms, note_8, eigther_ms, note_16, sx_ms
+                "  {} = {:.1} ms, {} = {:.1} ms, {} = {:.1} ms, {}/4 = {:.0} ms",
+                note_4, quarter_ms, note_8, eigther_ms, note_16, sx_ms, beats_per_bar, bar_ms
             )),
             ResetColor,
         )?;
+
     }
 
     stdout.flush()?;
@@ -222,6 +226,13 @@ fn main() -> std::io::Result<()> {
 
     let mut last_bpm: Option<f64> = None;
     let mut last_paused = false;
+
+    let beats_per_bar: u32 = std::env::args()
+    .nth(1)
+    .and_then(|a| a.parse().ok())
+    .filter(|n| (1..=16).contains(n)) // borne la valeur : jamais de 0 ni d'absurdité
+    .unwrap_or(4);
+
     loop {
         // Non-blocking reading with timeout (to detect pauses)
         if event::poll(Duration::from_millis(200))? {
@@ -252,7 +263,7 @@ fn main() -> std::io::Result<()> {
                     KeyCode::Modifier(_) => {}
                     _ => {
                         tap.tap();
-                        render(&tap, lang, &mut stdout)?;
+                        render(&tap, lang, beats_per_bar, &mut stdout)?;
                     }
                 },
 
@@ -265,7 +276,7 @@ fn main() -> std::io::Result<()> {
             // Refresh display if tempo changed
             if tap.last_bpm.is_some() {
                 if current_bpm != last_bpm || current_paused != last_paused {
-                    render(&tap, lang, &mut stdout)?;
+                    render(&tap, lang, beats_per_bar, &mut stdout)?;
                     last_bpm = current_bpm;
                     last_paused = current_paused;
                 }
